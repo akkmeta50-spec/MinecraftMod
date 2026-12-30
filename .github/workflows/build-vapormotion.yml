@@ -19,7 +19,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Restore project archive
+      - name: Restore project and apply 0.2.0 improvements
         shell: bash
         run: |
           set -euo pipefail
@@ -31,16 +31,38 @@ jobs:
           unzip -oq "$RUNNER_TEMP/vapormotion.zip" -d "$RUNNER_TEMP/vapormotion-source" || true
           test -f "$RUNNER_TEMP/vapormotion-source/VaporMotion/build.gradle"
           cp -a "$RUNNER_TEMP/vapormotion-source/VaporMotion/." .
-          mkdir -p src/main/resources/assets/vapormotion/models/item
+          mkdir -p src/main/java/ru/romych/vapormotion
+          mkdir -p src/main/resources/assets/vapormotion/sounds
+          cp patch/SmokeItem.java src/main/java/ru/romych/vapormotion/SmokeItem.java
+          cp patch/ModSounds.java src/main/java/ru/romych/vapormotion/ModSounds.java
+          cp patch/ModItems.java src/main/java/ru/romych/vapormotion/ModItems.java
+          cp patch/VaporMotion.java src/main/java/ru/romych/vapormotion/VaporMotion.java
+          cp patch/sounds.json src/main/resources/assets/vapormotion/sounds.json
           cp patch/vapor_device.json src/main/resources/assets/vapormotion/models/item/vapor_device.json
           cp patch/gradle.properties gradle.properties
           cp patch/build.gradle build.gradle
+          python3 patch/patch_project.py
+          python3 patch/generate_inhale.py
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -hide_banner -loglevel error -y \
+            -i src/main/resources/assets/vapormotion/sounds/vapor_inhale.wav \
+            -af "highpass=f=180,lowpass=f=4200,volume=1.6" \
+            -c:a libvorbis -q:a 3 \
+            src/main/resources/assets/vapormotion/sounds/vapor_inhale.ogg
+          rm src/main/resources/assets/vapormotion/sounds/vapor_inhale.wav
           git checkout -- .github/workflows/build-vapormotion.yml
           test -f build.gradle
           test -f src/main/resources/fabric.mod.json
-          python -m json.tool src/main/resources/assets/vapormotion/models/item/vapor_device.json > /dev/null
+          test -s src/main/resources/assets/vapormotion/sounds/vapor_inhale.ogg
+          python3 -m json.tool src/main/resources/assets/vapormotion/sounds.json > /dev/null
+          for model in src/main/resources/assets/vapormotion/models/item/*.json; do
+            python3 -m json.tool "$model" > /dev/null
+          done
 
-      - name: Set up Java 21
+      - name: Set up Java 25 (Java 21 bytecode target)
         uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -59,15 +81,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          jar_file="build/libs/vapormotion-0.1.0.jar"
+          jar_file="build/libs/vapormotion-0.2.0.jar"
           test -s "$jar_file"
           jar tf "$jar_file" | grep -q 'fabric.mod.json'
+          jar tf "$jar_file" | grep -q 'assets/vapormotion/sounds.json'
+          jar tf "$jar_file" | grep -q 'assets/vapormotion/sounds/vapor_inhale.ogg'
+          jar tf "$jar_file" | grep -q 'ru/romych/vapormotion/ModSounds.class'
           sha256sum "$jar_file"
 
       - name: Upload compiled JAR
         uses: actions/upload-artifact@v4
         with:
-          name: VaporMotion-Minecraft-1.21.11-Fabric
-          path: build/libs/vapormotion-0.1.0.jar
+          name: VaporMotion-0.2.0-Minecraft-1.21.11-Fabric
+          path: build/libs/vapormotion-0.2.0.jar
           if-no-files-found: error
           retention-days: 30
