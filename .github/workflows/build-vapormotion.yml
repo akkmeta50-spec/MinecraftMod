@@ -1,0 +1,67 @@
+name: Build VaporMotion
+
+on:
+  push:
+    paths:
+      - ".ci/archive.part*"
+      - ".github/workflows/build-vapormotion.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Minecraft 1.21.11 Fabric JAR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore project archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat .ci/archive.part* > "$RUNNER_TEMP/vapormotion.zip.b64"
+          actual="$(wc -c < "$RUNNER_TEMP/vapormotion.zip.b64" | tr -d ' ')"
+          test "$actual" = "30916"
+          base64 --decode "$RUNNER_TEMP/vapormotion.zip.b64" > "$RUNNER_TEMP/vapormotion.zip"
+          unzip -t "$RUNNER_TEMP/vapormotion.zip"
+          mkdir "$RUNNER_TEMP/vapormotion-source"
+          unzip -q "$RUNNER_TEMP/vapormotion.zip" -d "$RUNNER_TEMP/vapormotion-source"
+          cp -a "$RUNNER_TEMP/vapormotion-source/VaporMotion/." .
+          git checkout -- .github/workflows/build-vapormotion.yml
+          test -f build.gradle
+          test -f src/main/resources/fabric.mod.json
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.2.1"
+
+      - name: Compile mod
+        run: gradle --no-daemon clean build
+
+      - name: Verify mod JAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          jar_file="build/libs/vapormotion-0.1.0.jar"
+          test -s "$jar_file"
+          jar tf "$jar_file" | grep -q 'fabric.mod.json'
+          sha256sum "$jar_file"
+
+      - name: Upload compiled JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: VaporMotion-Minecraft-1.21.11-Fabric
+          path: build/libs/vapormotion-0.1.0.jar
+          if-no-files-found: error
+          retention-days: 30
