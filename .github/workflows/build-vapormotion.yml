@@ -33,6 +33,8 @@ jobs:
           cp -a "$RUNNER_TEMP/vapormotion-source/VaporMotion/." .
           mkdir -p src/main/resources/assets/vapormotion/models/item
           cp patch/vapor_device.json src/main/resources/assets/vapormotion/models/item/vapor_device.json
+          cp patch/gradle.properties gradle.properties
+          cp patch/build.gradle build.gradle
           git checkout -- .github/workflows/build-vapormotion.yml
           test -f build.gradle
           test -f src/main/resources/fabric.mod.json
@@ -48,7 +50,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.2.1"
+          gradle-version: "9.9.0"
 
       - name: Compile mod
         run: gradle --no-daemon clean build
