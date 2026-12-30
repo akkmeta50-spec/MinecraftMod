@@ -1,0 +1,12 @@
+{
+  "vapor_inhale": {
+    "subtitle": "subtitles.vapormotion.vapor_inhale",
+    "sounds": [
+      {
+        "name": "vapormotion:vapor_inhale",
+        "volume": 0.82,
+        "pitch": 1.0
+      }
+    ]
+  }
+}
